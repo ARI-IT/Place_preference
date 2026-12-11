@@ -1,7 +1,8 @@
 # Builds the Place Preference app for Windows, macOS and Linux on GitHub's own
 # machines (PyInstaller has to run on each target OS).
 #
-# Run it from the "Actions" tab (Run workflow) or push a tag like v1.0.0.
+# Run it from the "Actions" tab (Run workflow) or push a tag like v1.0.0
+# (a tag builds both the CPU and the NVIDIA-GPU versions).
 # The zipped apps appear as downloadable "artifacts" of the run; for tags they
 # are also attached to a GitHub Release.
 name: Build executables
@@ -9,29 +10,51 @@ name: Build executables
 on:
   workflow_dispatch:
     inputs:
-      torch_build:
-        description: "PyTorch build for Windows/Linux (cpu = smaller download; cu124 = NVIDIA GPU support, ~3 GB)"
+      variant:
+        description: "Windows/Linux builds: cpu (~1 GB, any PC), gpu (NVIDIA graphics card, ~3 GB), or both"
         type: choice
-        options: [cpu, cu124]
-        default: cpu
+        options: [both, cpu, gpu]
+        default: both
+      cuda:
+        description: "CUDA version of the GPU build (PyTorch wheel index name, e.g. cu126, cu128)"
+        type: string
+        default: cu128
   push:
     tags: ["v*"]
 
 jobs:
+  # Decides which builds to run. macOS always gets one build (no NVIDIA GPUs;
+  # Apple Silicon GPU support is included in the normal PyTorch).
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        shell: bash
+        env:
+          VARIANT: ${{ inputs.variant || 'both' }}
+          CUDA: ${{ inputs.cuda || 'cu128' }}
+        run: |
+          items='{"os":"macos-latest","target":"macos-arm64","torch":"default"}'
+          add() {  # $1 = file-name label, $2 = PyTorch wheel index
+            items="$items,{\"os\":\"windows-latest\",\"target\":\"windows-x64-$1\",\"torch\":\"$2\"}"
+            items="$items,{\"os\":\"ubuntu-22.04\",\"target\":\"linux-x64-$1\",\"torch\":\"$2\"}"
+          }
+          if [ "$VARIANT" = "cpu" ] || [ "$VARIANT" = "both" ]; then add cpu cpu; fi
+          if [ "$VARIANT" = "gpu" ] || [ "$VARIANT" = "both" ]; then add nvidia-gpu "$CUDA"; fi
+          echo "matrix={\"include\":[$items]}" >> "$GITHUB_OUTPUT"
+          echo "matrix={\"include\":[$items]}"
+
   build:
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: windows-x64
-          - os: macos-latest        # Apple Silicon (M1 and newer)
-            target: macos-arm64
-          - os: ubuntu-22.04        # older glibc = runs on more Linux distributions
-            target: linux-x64
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
+    name: build (${{ matrix.target }})
     env:
-      TORCH_BUILD: ${{ inputs.torch_build || 'cpu' }}
+      TORCH_BUILD: ${{ matrix.torch }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,13 +64,17 @@ jobs:
 
       - name: System libraries (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgl1 libegl1 libglib2.0-0
+        run: |
+          # The GPU build needs ~15 GB; remove preinstalled tools we don't use.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get update && sudo apt-get install -y libgl1 libegl1 libglib2.0-0
+          df -h /
 
       - name: Install PyTorch
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          if [ "$RUNNER_OS" = "macOS" ]; then
+          if [ "$TORCH_BUILD" = "default" ]; then
             pip install torch torchvision
           else
             pip install torch torchvision --index-url "https://download.pytorch.org/whl/${TORCH_BUILD}"
