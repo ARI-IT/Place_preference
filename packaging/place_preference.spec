@@ -41,13 +41,20 @@ for dist in ("torch", "torchvision", "ultralytics", "ultralytics-thop", "numpy",
         pass  # not installed - fine
 hiddenimports += ["sklearn.gaussian_process", "sklearn.utils._typedefs", "PIL.ImageTk", "pygame.sndarray"]
 
+excludes = ["tensorboard", "IPython", "jupyter", "notebook", "pytest"]
+if sys.platform == "darwin":
+    # pygame imports the deprecated pkg_resources but falls back gracefully without
+    # it; PyInstaller's start-up hook for pkg_resources crashes on the macOS build
+    # ("module 'pkg_resources' has no attribute 'NullProvider'"), so leave it out.
+    excludes.append("pkg_resources")
+
 a = Analysis(
     [os.path.join(ROOT, "run_app.py")],
     pathex=[ROOT],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
-    excludes=["tensorboard", "IPython", "jupyter", "notebook", "pytest"],
+    excludes=excludes,
     # torchvision registers operators using its Python source; keep .py files too.
     module_collection_mode={"torchvision": "pyz+py"},
     noarchive=False,
