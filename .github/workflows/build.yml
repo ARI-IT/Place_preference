@@ -1,0 +1,123 @@
+# Builds the Place Preference app for Windows, macOS and Linux on GitHub's own
+# machines (PyInstaller has to run on each target OS).
+#
+# Run it from the "Actions" tab (Run workflow) or push a tag like v1.0.0.
+# The zipped apps appear as downloadable "artifacts" of the run; for tags they
+# are also attached to a GitHub Release.
+name: Build executables
+
+on:
+  workflow_dispatch:
+    inputs:
+      torch_build:
+        description: "PyTorch build for Windows/Linux (cpu = smaller download; cu124 = NVIDIA GPU support, ~3 GB)"
+        type: choice
+        options: [cpu, cu124]
+        default: cpu
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: macos-latest        # Apple Silicon (M1 and newer)
+            target: macos-arm64
+          - os: ubuntu-22.04        # older glibc = runs on more Linux distributions
+            target: linux-x64
+    runs-on: ${{ matrix.os }}
+    env:
+      TORCH_BUILD: ${{ inputs.torch_build || 'cpu' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: System libraries (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl1 libegl1 libglib2.0-0
+
+      - name: Install PyTorch
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            pip install torch torchvision
+          else
+            pip install torch torchvision --index-url "https://download.pytorch.org/whl/${TORCH_BUILD}"
+          fi
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          pip install -r requirements.txt pyinstaller
+          # KCF tracker lives in the contrib build of OpenCV.
+          pip uninstall -y opencv-python opencv-python-headless
+          pip install opencv-contrib-python
+          pip list
+
+      - name: Self-test (source)
+        shell: bash
+        run: python run_app.py --self-test
+
+      - name: Build with PyInstaller
+        shell: bash
+        run: pyinstaller packaging/place_preference.spec --noconfirm
+
+      - name: Self-test (built app, Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\PlacePreference\PlacePreference.exe" -ArgumentList "--self-test","selftest.log" -Wait -PassThru
+          Get-Content selftest.log
+          exit $p.ExitCode
+
+      - name: Self-test (built app, macOS/Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then EXE=dist/PlacePreference.app/Contents/MacOS/PlacePreference;
+          else EXE=dist/PlacePreference/PlacePreference; fi
+          "$EXE" --self-test selftest.log; status=$?
+          cat selftest.log
+          exit $status
+
+      - name: Package
+        shell: bash
+        run: |
+          ARCHIVE="PlacePreference-${{ matrix.target }}"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a -tzip "$ARCHIVE.zip" ./dist/PlacePreference > /dev/null
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            ditto -c -k --sequesterRsrc --keepParent dist/PlacePreference.app "$ARCHIVE.zip"
+          else
+            tar -czf "$ARCHIVE.tar.gz" -C dist PlacePreference
+          fi
+          ls -lh PlacePreference-*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlacePreference-${{ matrix.target }}
+          path: PlacePreference-${{ matrix.target }}.*
+          retention-days: 30
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
