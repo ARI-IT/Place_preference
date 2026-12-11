@@ -1,0 +1,6 @@
+python fineTune_YOLO.py \
+--model_folder path/to/model_folder \
+--data_dir path/to/dataset \
+--output_dir path/to/output_dir \
+--epochs 10 \
+--dataset_name placePref_training

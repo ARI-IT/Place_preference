@@ -1,0 +1,18 @@
+# Runtime dependencies (Python 3.11 or 3.12).
+#
+# PyTorch: install it FIRST, choosing the build you need, e.g.
+#   CPU only (small):  pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+#   NVIDIA GPU:        pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+#   macOS:             pip install torch torchvision
+ultralytics>=8.3.153
+scikit-optimize>=0.10.2
+pygame>=2.6.1
+numpy
+pyyaml
+pillow
+
+# OpenCV: the tracker used in the experiment (KCF) is only in the "contrib" build.
+# Ultralytics pulls in the plain opencv-python, so after installing the above run:
+#   pip uninstall -y opencv-python opencv-python-headless
+#   pip install opencv-contrib-python
+# (Without contrib the app still works and falls back to the MIL tracker.)

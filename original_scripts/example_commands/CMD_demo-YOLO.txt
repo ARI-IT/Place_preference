@@ -1,0 +1,15 @@
+python "\\KFS\Fileserver\Projektdaten\Bioakustik\PlacePreference\YOLO_fineTuning_assets\scripts\demo_yolo.py" ^
+--video_path "\\KFS\Fileserver\Projektdaten\Bioakustik\PlacePreference\Mice\cut_B26-14_exp7_2025-07-07 17-27-24_test.mp4" ^
+--model_path "\\KFS\Fileserver\Projektdaten\Bioakustik\PlacePreference\models\yolo_2025-12-01-13-18-09\model.pt" ^
+--output_dir "\\KFS\Fileserver\Projektdaten\Bioakustik\PlacePreference\YOLO_fineTuning_assets\YOLO_demos" ^
+--class_names mouse ^
+--nr_subjects 1 ^
+--nr_frames 2000 ^
+--use_bg_detection
+
+Explanation:
+1. You can give the name of the class after class_names. If the model is trained to detect several types of objects, you can give them one after the other (e.g., --class_names mouse rat). You can leave this argument out, then the class names are not displayed in the video.
+2. You can give the number of possible subjects in one video frame in nr_subjects. For place preference, this should be 1, then the most confident prediction is selected. Leave this argument out if you do not want to give it.
+3. You can give the number of video frames to process in nr_frames. This is handy if you only want to take a peek at some portion of the video (always starts from the beginning).
+4. You can specify if background detection should be used by adding the --use_bg_detection argument (without any parameter afterwards). If you leave this argument out, then no background detection is used.
+5. You can save the coordinates of the detections into a .txt file by adding the --save_coordinates argument (without any parameter afterwards, just as with use_bg_detection). If it is left out, then the coordinates are not saved.

@@ -1,0 +1,10 @@
+python organize_CVAT_to_YOLO.py \
+--data_location path/to/CVAT_dataset \
+--test_location path/to/test_folder \
+--images_location path/to/images_folder \
+--split_test True \
+--remove_traintxt True \
+--split_val True \
+--test_size 0.2 \
+--val_size 0.1 \
+--seed 23
