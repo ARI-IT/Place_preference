@@ -4,7 +4,7 @@
 import os
 import sys
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules, copy_metadata
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 NAME = "PlacePreference"
@@ -17,6 +17,15 @@ for pkg in ("ultralytics", "skopt"):
     binaries += b
     hiddenimports += h
 hiddenimports += collect_submodules("pp_app")
+# Package metadata: Ultralytics and others look up installed versions at runtime
+# (importlib.metadata), which fails in a frozen app unless the metadata is bundled.
+for dist in ("torch", "torchvision", "ultralytics", "ultralytics-thop", "numpy", "opencv-contrib-python",
+             "opencv-python", "scikit-learn", "scikit-optimize", "scipy", "pillow", "pygame", "pyyaml",
+             "matplotlib", "polars", "psutil", "requests", "tqdm"):
+    try:
+        datas += copy_metadata(dist)
+    except Exception:
+        pass  # not installed - fine
 hiddenimports += ["sklearn.gaussian_process", "sklearn.utils._typedefs", "PIL.ImageTk", "pygame.sndarray"]
 
 a = Analysis(
