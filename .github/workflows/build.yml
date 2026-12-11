@@ -102,7 +102,8 @@ jobs:
         shell: pwsh
         run: |
           $p = Start-Process -FilePath "dist\PlacePreference\PlacePreference.exe" -ArgumentList "--self-test","selftest.log" -Wait -PassThru
-          Get-Content selftest.log
+          Write-Output "----- self-test report (exit code $($p.ExitCode)) -----"
+          if (Test-Path selftest.log) { Get-Content selftest.log } else { Write-Output "(no report written - the app crashed before the self-test started)" }
           exit $p.ExitCode
 
       - name: Self-test (built app, macOS/Linux)
@@ -111,8 +112,12 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "macOS" ]; then EXE=dist/PlacePreference.app/Contents/MacOS/PlacePreference;
           else EXE=dist/PlacePreference/PlacePreference; fi
-          "$EXE" --self-test selftest.log; status=$?
-          cat selftest.log
+          set +e                      # keep going on failure so the report is printed
+          "$EXE" --self-test selftest.log
+          status=$?
+          set -e
+          echo "----- self-test report (exit code $status) -----"
+          cat selftest.log || echo "(no report written - the app crashed before the self-test started)"
           exit $status
 
       - name: Package
