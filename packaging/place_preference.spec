@@ -11,12 +11,25 @@ NAME = "PlacePreference"
 
 datas, binaries, hiddenimports = [], [], []
 # Ultralytics loads model/dataset YAML configs at runtime and imports modules dynamically.
-for pkg in ("ultralytics", "skopt"):
+for pkg in ("ultralytics", "skopt", "torchvision"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b
     hiddenimports += h
 hiddenimports += collect_submodules("pp_app")
+
+# torchvision's compiled operators (_C.so / _C.pyd: NMS etc., needed by YOLO) are
+# loaded with torch.ops.load_library, not imported, so PyInstaller does not find
+# them by itself. Put them explicitly next to torchvision's Python files.
+import glob
+import importlib.util
+
+_tv = importlib.util.find_spec("torchvision")
+if _tv is not None and _tv.origin:
+    for _f in glob.glob(os.path.join(os.path.dirname(_tv.origin), "_C*")):
+        if os.path.isfile(_f):
+            binaries.append((_f, "torchvision"))
+            print("Adding torchvision extension:", _f)
 # Package metadata: Ultralytics and others look up installed versions at runtime
 # (importlib.metadata), which fails in a frozen app unless the metadata is bundled.
 for dist in ("torch", "torchvision", "ultralytics", "ultralytics-thop", "numpy", "opencv-contrib-python",
@@ -35,6 +48,8 @@ a = Analysis(
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=["tensorboard", "IPython", "jupyter", "notebook", "pytest"],
+    # torchvision registers operators using its Python source; keep .py files too.
+    module_collection_mode={"torchvision": "pyz+py"},
     noarchive=False,
 )
 pyz = PYZ(a.pure)

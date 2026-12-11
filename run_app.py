@@ -44,6 +44,22 @@ def self_test(log_path=None) -> int:
         t.update(frame)
         print(f"       OpenCV {cv2.__version__}, tracker {type(t).__name__}")
 
+    def torchvision_ops():
+        import glob
+        import importlib.util
+        import torch
+        spec = importlib.util.find_spec("torchvision")
+        folder = os.path.dirname(spec.origin)
+        ext = [f for f in glob.glob(os.path.join(folder, "_C*")) if os.path.isfile(f)]
+        print(f"       torchvision folder: {folder}")
+        print(f"       extension files: {[os.path.basename(f) for f in ext] or 'NONE'}")
+        if not ext:
+            raise RuntimeError("torchvision's compiled extension (_C) is missing from the package")
+        torch.ops.load_library(ext[0])  # raises with the real reason if it cannot be loaded
+        import torchvision
+        torchvision.ops.nms(torch.tensor([[0.0, 0.0, 1.0, 1.0]]), torch.tensor([1.0]), 0.5)
+        print(f"       torchvision {torchvision.__version__}")
+
     def yolo():
         import numpy as np
         import torch
@@ -86,6 +102,7 @@ def self_test(log_path=None) -> int:
 
     step("GUI modules", gui_modules)
     step("OpenCV + tracker", opencv)
+    step("torchvision operators", torchvision_ops)
     step("PyTorch + Ultralytics YOLO", yolo)
     step("scikit-optimize", optimiser)
     step("pygame audio", audio)
