@@ -150,6 +150,35 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+
+      # GitHub release files must be smaller than 2 GB. The NVIDIA-GPU builds are
+      # larger, so they are split into numbered parts (.001, .002, ...).
+      - name: Split files larger than 2 GB
+        shell: bash
+        run: |
+          cd artifacts
+          for f in *; do
+            if [ "$(stat -c %s "$f")" -gt 2000000000 ]; then
+              split -b 1900M -d -a 3 --numeric-suffixes=1 "$f" "$f."
+              rm "$f"
+            fi
+          done
+          ls -lh
+
       - uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*
+          append_body: true
+          body: |
+
+            ### Downloads
+            * **Windows**: `PlacePreference-windows-x64-cpu.zip` (any PC) or `-nvidia-gpu` (PCs with an NVIDIA graphics card)
+            * **macOS** (Apple Silicon): `PlacePreference-macos-arm64.zip`
+            * **Linux**: `PlacePreference-linux-x64-cpu.tar.gz` or `-nvidia-gpu`
+
+            The NVIDIA-GPU versions are larger than GitHub's 2 GB file limit and come in parts
+            (`.001`, `.002`, ...). Download **all** parts into one folder, then:
+            * **Windows**: open the `.001` file with [7-Zip](https://www.7-zip.org/) and extract it; or join the parts in a
+              command prompt: `copy /b PlacePreference-windows-x64-nvidia-gpu.zip.001 + PlacePreference-windows-x64-nvidia-gpu.zip.002 PlacePreference-windows-x64-nvidia-gpu.zip`
+              (add `+ ....003` if there are three parts) and unzip the result.
+            * **Linux**: `cat PlacePreference-linux-x64-nvidia-gpu.tar.gz.* > PlacePreference-linux-x64-nvidia-gpu.tar.gz`, then extract it.
